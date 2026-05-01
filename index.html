@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Simulador Cuántico Avanzado</title>
+
+<!-- THREE -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128/examples/js/controls/OrbitControls.js"></script>
+
+<!-- MATHJAX -->
+<script>
+window.MathJax = {
+  tex: { inlineMath: [['$', '$'], ['\\(', '\\)']] }
+};
+</script>
+<script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+
+<style>
+body { margin:0; background:#03060d; color:white; font-family:Arial;}
+#panel{
+ position:absolute; top:10px; left:10px;
+ background:rgba(0,0,0,0.7); padding:12px;
+ max-width:350px; border-radius:10px;
+}
+select,input{margin:5px;}
+canvas{display:block;}
+</style>
+</head>
+
+<body>
+
+<div id="panel">
+
+<h3>Simulador Cuántico 3D</h3>
+
+Orbital:
+<select id="orbital">
+<option value="0">1s</option>
+<option value="1">2s</option>
+<option value="2">2p</option>
+<option value="3">3d</option>
+</select>
+
+<br>
+Densidad:
+<input type="range" id="density" min="1" max="25" value="10">
+
+<br>
+Escala:
+<input type="range" id="scale" min="5" max="40" value="20">
+
+<p id="energia"></p>
+
+<hr>
+
+<h4>Fundamento Teórico</h4>
+
+<p>Schrödinger:</p>
+<p>$$ -\\frac{1}{2}\\nabla^2 \\psi - \\frac{1}{r}\\psi = E\\psi $$</p>
+
+<p>Separación:</p>
+<p>$$ \\psi = R_{n\\ell}(r) Y_{\\ell m}(\\theta,\\phi) $$</p>
+
+<p>Energía:</p>
+<p>$$ E_n = -\\frac{1}{2n^2} $$</p>
+
+<p>Densidad:</p>
+<p>$$ \\rho = |\\psi|^2 $$</p>
+
+</div>
+
+<script>
+
+// ESCENA
+let scene = new THREE.Scene();
+
+let camera = new THREE.PerspectiveCamera(60, window.innerWidth/window.innerHeight,0.1,100);
+camera.position.set(8,8,8);
+
+let renderer = new THREE.WebGLRenderer();
+renderer.setSize(window.innerWidth,window.innerHeight);
+document.body.appendChild(renderer.domElement);
+
+let controls = new THREE.OrbitControls(camera, renderer.domElement);
+
+// GEOMETRÍA
+let geometry = new THREE.BoxGeometry(10,10,10);
+
+// SHADER RAYMARCHING REAL
+let material = new THREE.ShaderMaterial({
+
+uniforms:{
+orbital:{value:0},
+density:{value:10.0},
+scale:{value:20.0}
+},
+
+vertexShader:`
+varying vec3 vPos;
+void main(){
+vPos = position;
+gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0);
+}`,
+
+fragmentShader:`
+
+varying vec3 vPos;
+
+uniform int orbital;
+uniform float density;
+uniform float scale;
+
+// funciones de onda
+float psi(float r, float theta){
+
+if(orbital==0) return exp(-r);
+if(orbital==1) return (2.0-r)*exp(-r/2.0);
+if(orbital==2) return r*exp(-r/2.0)*cos(theta);
+if(orbital==3) return r*r*exp(-r/3.0)*(3.0*cos(theta)*cos(theta)-1.0);
+
+return 0.0;
+}
+
+// RAYMARCHING
+void main(){
+
+vec3 dir = normalize(vPos);
+vec3 pos = vec3(0.0);
+
+float step = 0.1;
+vec3 color = vec3(0.0);
+float alpha = 0.0;
+
+for(int i=0;i<80;i++){
+
+float r = length(pos)/scale;
+float theta = acos(pos.z/(length(pos)+0.001));
+
+float val = psi(r,theta);
+float dens = val*val;
+
+vec3 col = val>0.0 ? vec3(0.2,0.6,1.0) : vec3(1.0,0.3,0.3);
+
+float a = dens * density * 0.02;
+
+color += (1.0-alpha)*col*a;
+alpha += (1.0-alpha)*a;
+
+pos += dir * step;
+}
+
+gl_FragColor = vec4(color, alpha);
+}
+`,
+transparent:true,
+depthWrite:false
+});
+
+let mesh = new THREE.Mesh(geometry, material);
+scene.add(mesh);
+
+// CONTROLES
+document.getElementById("orbital").onchange = e=>{
+material.uniforms.orbital.value = parseInt(e.target.value);
+updateEnergy();
+};
+
+document.getElementById("density").oninput = e=>{
+material.uniforms.density.value = parseFloat(e.target.value);
+};
+
+document.getElementById("scale").oninput = e=>{
+material.uniforms.scale.value = parseFloat(e.target.value);
+};
+
+// ENERGÍA
+function updateEnergy(){
+let n = material.uniforms.orbital.value+1;
+let E = -1/(2*n*n);
+document.getElementById("energia").innerText =
+"Energía ≈ "+E.toFixed(5)+" a.u.";
+}
+updateEnergy();
+
+// LOOP
+function animate(){
+requestAnimationFrame(animate);
+controls.update();
+renderer.render(scene,camera);
+}
+animate();
+
+// RESIZE
+window.addEventListener("resize",()=>{
+camera.aspect = window.innerWidth/window.innerHeight;
+camera.updateProjectionMatrix();
+renderer.setSize(window.innerWidth,window.innerHeight);
+});
+
+</script>
+
+</body>
+</html>
